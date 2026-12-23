@@ -43,7 +43,7 @@ Real-time multiplayer escape room game server with WebSocket support and admin d
 |---------|-------|
 | Repository | `ghcr.io/h1ght0wer/escape-tours-server:latest` |
 | Network Type | `bridge` |
-| Port 1 | `3000:3000` (TCP) |
+| Port 1 | `3001:3001` (TCP) |
 | Extra Parameters | `--restart unless-stopped` |
 | Container Name | `escape-tours-server` |
 

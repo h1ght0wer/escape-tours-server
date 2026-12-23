@@ -16,8 +16,8 @@ import asyncio
 import subprocess
 import websocket as ws_lib
 
-BASE_URL = os.getenv("BASE_URL", "http://localhost:3000")
-WS_URL = os.getenv("WS_URL", "ws://localhost:3000/ws")
+BASE_URL = os.getenv("BASE_URL", "http://192.168.1.5:3001")
+WS_URL = os.getenv("WS_URL", "ws://192.168.1.5:3001/ws")
 TIMEOUT = 10
 MAX_STARTUP_WAIT = 15
 
@@ -37,7 +37,7 @@ def _wait_for_server(base_url, timeout=MAX_STARTUP_WAIT):
     start = time.time()
     while time.time() - start < timeout:
         try:
-            r = requests.get(f"{base_url}/health", timeout=2)
+            r = requests.get(f"{base_url}/api/health", timeout=2)
             if r.status_code == 200:
                 return True
         except Exception:
@@ -47,10 +47,8 @@ def _wait_for_server(base_url, timeout=MAX_STARTUP_WAIT):
 
 
 def _start_server():
-    if _wait_for_server(BASE_URL):
-        return False
-    server_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    subprocess.Popen(["node", "src/index.js"], cwd=server_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Use remote server (Unraid) — no local start needed
+    print("[INFO] Connecting to remote server at " + BASE_URL)
     return _wait_for_server(BASE_URL)
 
 
@@ -281,11 +279,11 @@ async def _ws_test_auth():
         host_id = lobby_detail.json()["hostId"]
         
         # Host connects and authenticates
-        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         host_ws.send(json.dumps({"type": "auth", "playerId": host_id, "lobbyId": lid}))
         
         # Spectator connects and authenticates
-        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         spec_id = str(uuid.uuid4())
         spectator_ws.send(json.dumps({"type": "auth", "playerId": spec_id, "lobbyId": lid}))
         
@@ -312,10 +310,10 @@ async def _ws_test_advanceStep():
         lobby_detail = requests.get(f'{BASE_URL}/api/lobbies/{lid}', timeout=TIMEOUT)
         host_id = lobby_detail.json()["hostId"]
         
-        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         host_ws.send(json.dumps({"type": "auth", "playerId": host_id, "lobbyId": lid}))
         
-        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         spec_id = str(uuid.uuid4())
         spectator_ws.send(json.dumps({"type": "auth", "playerId": spec_id, "lobbyId": lid}))
         
@@ -346,10 +344,10 @@ async def _ws_test_wrongGuess():
         lobby_detail = requests.get(f'{BASE_URL}/api/lobbies/{lid}', timeout=TIMEOUT)
         host_id = lobby_detail.json()["hostId"]
         
-        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         host_ws.send(json.dumps({"type": "auth", "playerId": host_id, "lobbyId": lid}))
         
-        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         spec_id = str(uuid.uuid4())
         spectator_ws.send(json.dumps({"type": "auth", "playerId": spec_id, "lobbyId": lid}))
         
@@ -379,10 +377,10 @@ async def _ws_test_hintUsed():
         lobby_detail = requests.get(f'{BASE_URL}/api/lobbies/{lid}', timeout=TIMEOUT)
         host_id = lobby_detail.json()["hostId"]
         
-        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         host_ws.send(json.dumps({"type": "auth", "playerId": host_id, "lobbyId": lid}))
         
-        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://localhost:3000"})
+        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
         spec_id = str(uuid.uuid4())
         spectator_ws.send(json.dumps({"type": "auth", "playerId": spec_id, "lobbyId": lid}))
         

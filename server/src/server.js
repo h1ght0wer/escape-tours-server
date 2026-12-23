@@ -141,7 +141,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => { if (lobbyId) broadcastState(lobbyId, null); });
 });
 const heartbeat = setInterval(() => { wss.clients.forEach(c => { if (c.isAlive === false) return c.terminate(); c.isAlive = false; c.ping(); }); }, 30000);
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => { console.log('Escape Tours Server running on port ' + PORT); console.log('Admin panel: http://localhost:' + PORT + '/admin'); });
 process.on('SIGTERM', () => { clearInterval(heartbeat); server.close(); process.exit(0); });
 process.on('SIGINT', () => { clearInterval(heartbeat); server.close(); process.exit(0); });

@@ -17,11 +17,11 @@ COPY server/ .
 RUN mkdir -p data && chmod 777 data
 
 # Expose port
-EXPOSE 3000
+EXPOSE 3001
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/admin/lobbies || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:3001/api/admin/lobbies || exit 1
 
 # Use tini as entrypoint
 ENTRYPOINT ["/sbin/tini", "--"]

@@ -4,5 +4,5 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
 RUN mkdir -p data
-EXPOSE 3000
+EXPOSE 3001
 CMD ["node", "src/index.js"]
