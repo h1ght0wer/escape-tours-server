@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Escape Tours - Admin</title>
+<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#e0e0e0;padding:20px}h1{color:#e94560;margin-bottom:20px}.card{background:#16213e;border-radius:8px;padding:16px;margin-bottom:16px}.card h2{color:#0f3460;background:#e94560;padding:8px 12px;border-radius:4px;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;margin-right:4px}.waiting{background:#f39c12;color:#000}.active{background:#27ae60;color:#fff}.finished{background:#e74c3c;color:#fff}.player{background:#3498db;color:#fff}.host{background:#9b59b6;color:#fff}.progress{background:#0f3460;border-radius:4px;height:20px;margin-top:8px}.progress-bar{background:#e94560;height:100%;border-radius:4px;transition:width .3s}.stat{display:inline-block;padding:4px 12px;background:#1a1a2e;border-radius:12px;margin:4px;font-size:14px}#loading{text-align:center;padding:40px;color:#666}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid #16213e}</style>
+</head>
+<body>
+<h1>Escape Tours Admin</h1>
+<div id="loading">Loading...</div>
+<div id="content" style="display:none">
+  <div class="grid" id="stats-grid"></div>
+  <div class="card"><h2>Active Lobbies</h2><table id="lobby-table"><thead><tr><th>Story</th><th>Join</th><th>Status</th><th>Players</th><th>Progress</th><th>Time</th></tr></thead><tbody id="lobby-body"></tbody></table></div>
+</div>
+<script>
+const API='/api';
+function fmt(s){if(!s)return'-';const d=new Date(s);return d.toLocaleTimeString();}
+function pct(a,b){return b?Math.round(a/b*100):0;}
+async function load(){
+  try{
+    const[lobbies,stats]=await Promise.all([fetch(API+'/admin/lobbies').then(r=>r.json()),fetch(API+'/stats').then(r=>r.json())]);
+    document.getElementById('loading').style.display='none';
+    document.getElementById('content').style.display='block';
+    const sg=document.getElementById('stats-grid');
+    sg.innerHTML='<div class="card"><h2>Statistics</h2>'+stats.map(s=>'<div class="stat">'+(s.storyName||'Unknown')+': <b>'+s.totalCompletions+'</b> completions</div>').join('')+'</div>';
+    const tb=document.getElementById('lobby-body');
+    if(!lobbies.length){tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:#666">No active lobbies</td></tr>';return;}
+    tb.innerHTML=lobbies.map(l=>{
+      const prog=pct(l.currentStep,l.totalSteps);
+      const statusClass=l.status;
+      return '<tr><td>'+l.storyName+'</td><td><span class="badge '+l.status+'">'+l.joinCode+'</span></td><td><span class="badge '+statusClass+'">'+l.status+'</span></td><td><span class="badge host">Host</span> '+l.players.map(p=>'<span class="badge host">'+p.nickname+(p.role==='host'?'(H)':'')+'</span>').join(' ')+'<br><span class="badge player">Players: '+l.playerCount+'</span></td><td><div class="progress"><div class="progress-bar" style="width:'+prog+'%"></div></div><small>'+l.currentStep+'/'+l.totalSteps+'</small></td><td>Joined: '+fmt(l.createdAt)+(l.startedAt?'<br>Started: '+fmt(l.startedAt):'')+'</td></tr>';
+    }).join('');
+  }catch(e){document.getElementById('loading').innerHTML='Error: '+e.message;}
+}
+load();setInterval(load,5000);
+</script>
+</body></html>
