@@ -243,76 +243,6 @@ class TestLobbyLeave:
         return Result("POST /api/lobbies/:id/leave")
 
 
-class TestCompleteSolo:
-    @staticmethod
-    def run(client):
-        story = create_story(BASE_URL)
-        r = client.post(f"{BASE_URL}/api/complete", json={
-            "storyId": story["id"],
-            "mode": "solo",
-            "completionTimeMs": 180000,
-            "wrongGuesses": {"device-1": 2},
-            "hintsUsed": {"device-1": 1},
-        }, timeout=TIMEOUT)
-        assert r.status_code == 200
-        data = r.json()
-        assert data["message"] == "Completion recorded"
-        assert "stats" in data
-        assert "totalGames" in data["stats"]
-        return Result("POST /api/complete (solo)")
-
-
-class TestCompleteGroup:
-    @staticmethod
-    def run(client):
-        story = create_story(BASE_URL)
-        lobby = create_lobby(BASE_URL, story["id"], nickname="TestHost")
-        r = client.post(f"{BASE_URL}/api/complete", json={
-            "storyId": story["id"],
-            "lobbyId": lobby["lobbyId"],
-            "mode": "group",
-            "completionTimeMs": 240000,
-            "wrongGuesses": {"device-1": 1, "device-2": 3},
-            "hintsUsed": {"device-1": 2, "device-2": 0},
-        }, timeout=TIMEOUT)
-        assert r.status_code == 200
-        data = r.json()
-        assert data["message"] == "Completion recorded"
-        assert "stats" in data
-        return Result("POST /api/complete (group)")
-
-
-class TestCompleteValidation:
-    @staticmethod
-    def run(client):
-        # Missing storyId
-        r = client.post(f"{BASE_URL}/api/complete", json={"mode": "solo"}, timeout=TIMEOUT)
-        assert r.status_code == 400
-        # Missing mode
-        r = client.post(f"{BASE_URL}/api/complete", json={"storyId": "some-id"}, timeout=TIMEOUT)
-        assert r.status_code == 400
-        # Invalid mode
-        r = client.post(f"{BASE_URL}/api/complete", json={"storyId": "some-id", "mode": "invalid"}, timeout=TIMEOUT)
-        assert r.status_code == 400
-        # Group mode without lobbyId
-        story = create_story(BASE_URL)
-        r = client.post(f"{BASE_URL}/api/complete", json={"storyId": story["id"], "mode": "group"}, timeout=TIMEOUT)
-        assert r.status_code == 400
-        # Non-existent story
-        r = client.post(f"{BASE_URL}/api/complete", json={"storyId": "00000000-0000-0000-0000-000000000000", "mode": "solo"}, timeout=TIMEOUT)
-        assert r.status_code == 404
-        return Result("POST /api/complete -> validation errors")
-
-
-class TestCompleteGroupWithoutLobbyId:
-    @staticmethod
-    def run(client):
-        story = create_story(BASE_URL)
-        r = client.post(f"{BASE_URL}/api/complete", json={"storyId": story["id"], "mode": "group"}, timeout=TIMEOUT)
-        assert r.status_code == 400
-        return Result("POST /api/complete (group without lobbyId) -> 400")
-
-
 class TestLobbyDestroyEmpty:
     @staticmethod
     def run(client):
@@ -325,24 +255,6 @@ class TestLobbyDestroyEmpty:
         assert r.status_code == 200
         assert r.json()["players"] == []
         return Result("POST /api/lobbies/:id/leave -> destroy empty lobby")
-
-
-class TestLobbyJoinReturnsUserId:
-    @staticmethod
-    def run(client):
-        story = create_story(BASE_URL)
-        lobby = create_lobby(BASE_URL, story["id"], min_players=2)
-        test_user_id = str(uuid.uuid4())
-        r = client.post(f"{BASE_URL}/api/lobbies/join", json={
-            "joinCode": lobby["joinCode"],
-            "nickname": "TestPlayer",
-            "userId": test_user_id,
-        }, timeout=TIMEOUT)
-        assert r.status_code == 200
-        data = r.json()
-        assert "userId" in data, "Join response must include userId"
-        assert data["userId"] == test_user_id, "userId must match the one sent"
-        return Result("POST /api/lobbies/join returns userId")
 
 
 class TestAdminLobbies:
@@ -488,59 +400,6 @@ async def _ws_test_hintUsed():
         return False, str(e)
 
 
-async def _ws_test_gameComplete():
-    try:
-        story = create_story(BASE_URL, story_data={
-            "name": "Complete Test",
-            "description": "Test",
-            "storyData": json.dumps({
-                "steps": [
-                    {"text": "Step 1", "correctGuesses": 3, "hints": ["h1"]},
-                    {"text": "Step 2", "correctGuesses": 2, "hints": ["h2"]},
-                ]
-            }),
-        })
-        lobby = create_lobby(BASE_URL, story["id"], min_players=2)
-        lid = lobby["lobbyId"]
-        
-        lobby_detail = requests.get(f'{BASE_URL}/api/lobbies/{lid}', timeout=TIMEOUT)
-        host_id = lobby_detail.json()["hostId"]
-        
-        host_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
-        host_ws.send(json.dumps({"type": "auth", "playerId": host_id, "lobbyId": lid}))
-        
-        spectator_ws = ws_lib.create_connection(WS_URL, timeout=TIMEOUT, header={"Origin": "http://192.168.1.5:3001"})
-        spec_id = str(uuid.uuid4())
-        spectator_ws.send(json.dumps({"type": "auth", "playerId": spec_id, "lobbyId": lid}))
-        
-        # Start the story
-        host_ws.send(json.dumps({"type": "startStory"}))
-        json.loads(spectator_ws.recv())
-        
-        # Advance to step 1
-        host_ws.send(json.dumps({"type": "advanceStep"}))
-        json.loads(spectator_ws.recv())
-        
-        # Advance past last step (step 2 -> complete)
-        host_ws.send(json.dumps({"type": "advanceStep"}))
-        json.loads(spectator_ws.recv())
-        
-        # Now send gameComplete - server should broadcast gameComplete to all
-        host_ws.send(json.dumps({"type": "gameComplete"}))
-        resp = json.loads(spectator_ws.recv())
-        
-        host_ws.close()
-        spectator_ws.close()
-        
-        assert resp.get("type") == "gameComplete", f"Expected gameComplete, got {resp.get('type')}"
-        assert "stats" in resp
-        assert resp["stats"]["currentStep"] == 2
-        assert resp["stats"]["totalSteps"] == 2
-        return True, None
-    except Exception as e:
-        return False, str(e)
-
-
 def _run_class_tests(cls):
     results = []
     client = requests.Session()
@@ -570,10 +429,8 @@ def main():
     rest_classes = [
         TestStoryCreate, TestStoryList, TestStoryFilterSolo, TestStoryFilterGroup,
         TestStoryGetById, TestStoryNotFound, TestStoryValidation, TestStoryDelete,
-        TestCompleteSolo, TestCompleteGroup, TestCompleteValidation, TestCompleteGroupWithoutLobbyId,
         TestLobbyList, TestLobbyCreate, TestLobbyCreateNoStory, TestLobbyGetById,
         TestLobbyJoin, TestLobbyJoinInvalidCode, TestLobbyJoinMissingFields,
-        TestLobbyJoinReturnsUserId,
         TestLobbyLeave, TestLobbyDestroyEmpty, TestAdminLobbies,
     ]
     print("--- REST API Tests ---")
@@ -590,7 +447,6 @@ def main():
         ("WebSocket advanceStep", _ws_test_advanceStep),
         ("WebSocket wrongGuess", _ws_test_wrongGuess),
         ("WebSocket hintUsed", _ws_test_hintUsed),
-        ("WebSocket gameComplete", _ws_test_gameComplete),
     ]
     for name, test_fn in ws_tests:
         try:

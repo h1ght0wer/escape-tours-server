@@ -36,35 +36,6 @@ app.post('/api/stories', (req, res) => {
 });
 app.delete('/api/stories/:id', (req, res) => { storyOps.delete.run(req.params.id); res.json({ message: 'Story deleted' }); });
 app.get('/api/stats', (req, res) => { res.json(statsOps.findAll.all()); });
-app.post('/api/complete', (req, res) => {
-  const { storyId, lobbyId, completionTimeMs, wrongGuesses, hintsUsed, mode } = req.body;
-  if (!storyId || !mode) return res.status(400).json({ error: 'storyId and mode required' });
-  if (mode !== 'solo' && mode !== 'group') return res.status(400).json({ error: 'mode must be solo or group' });
-  if (mode === 'group' && !lobbyId) return res.status(400).json({ error: 'lobbyId required for group mode' });
-  const story = storyOps.findById.get(storyId);
-  if (!story) return res.status(404).json({ error: 'Story not found' });
-  if (mode === 'solo') statsOps.recordSoloCompletion.run(storyId);
-  else statsOps.recordGroupCompletion.run(storyId);
-  const allStats = statsOps.findByStoryId.run(storyId);
-  const totalGames = mode === 'solo' ? (allStats.soloGames || 0) : (allStats.groupGames || 0);
-  const currentAvgTime = allStats.avgCompletionTimeMs || 0;
-  const newAvgTime = currentAvgTime > 0
-    ? Math.round((currentAvgTime * (totalGames - 1) + completionTimeMs) / totalGames)
-    : completionTimeMs;
-  let avgWrong = 0, avgHints = 0;
-  if (wrongGuesses && typeof wrongGuesses === 'object') {
-    const vals = Object.values(wrongGuesses);
-    if (vals.length > 0) avgWrong = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-  }
-  if (hintsUsed && typeof hintsUsed === 'object') {
-    const vals = Object.values(hintsUsed);
-    if (vals.length > 0) avgHints = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-  }
-  if (!allStats.avgWrongGuesses) avgWrong = allStats.avgWrongGuesses || 0;
-  if (!allStats.avgHintsUsed) avgHints = allStats.avgHintsUsed || 0;
-  statsOps.updateAvgStats.run(newAvgTime, avgWrong, avgHints, storyId);
-  res.json({ message: 'Completion recorded', stats: { totalGames, avgCompletionTimeMs: newAvgTime, avgWrongGuesses: avgWrong, avgHintsUsed: avgHints } });
-});
 
 app.get('/api/lobbies', (req, res) => {
   const lobbies = lobbyOps.findActive.all();
@@ -98,7 +69,7 @@ app.post('/api/lobbies/join', (req, res) => {
   playerOps.insert.run(uuidv4(), lobby.id, uid, nickname, 'player');
   const players = playerOps.findByLobby.all(lobby.id);
   const gs = gameStateOps.findByLobby.get(lobby.id);
-  res.json({ lobbyId: lobby.id, lobbyStatus: lobby.status, userId: uid, players: players.map(p => ({ id: p.id, nickname: p.nickname, role: p.role })), currentStep: gs ? gs.currentStep : 0, hostId: lobby.hostId, canStart: players.length >= lobby.minPlayers });
+  res.json({ lobbyId: lobby.id, lobbyStatus: lobby.status, players: players.map(p => ({ id: p.id, nickname: p.nickname, role: p.role })), currentStep: gs ? gs.currentStep : 0, hostId: lobby.hostId, canStart: players.length >= lobby.minPlayers });
 });
 app.post('/api/lobbies/:id/leave', (req, res) => {
   const { userId } = req.body;
@@ -164,26 +135,6 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'startStory' && playerId && lobbyId) {
         const l = lobbyOps.findById.get(lobbyId);
         if (l && l.hostId === playerId) { lobbyOps.updateStatus.run('active', 'active', 'finished', lobbyId); broadcastState(lobbyId, ws); }
-      }
-      else if (msg.type === 'gameComplete' && playerId && lobbyId) {
-        const l = lobbyOps.findById.get(lobbyId);
-        const gs = gameStateOps.findByLobby.get(lobbyId);
-        if (!gs) { broadcastState(lobbyId, ws); return; }
-        const ns = (gs.currentStep || 0) + 1;
-        const story = l ? storyOps.findById.get(l.storyId) : null;
-        const totalSteps = story && story.storyData ? (JSON.parse(story.storyData).steps?.length || 0) : 0;
-        if (ns > totalSteps) {
-          lobbyOps.updateStatus.run('finished', '', 'finished', lobbyId);
-          wss.clients.forEach(c => {
-            if (c.readyState === WebSocket.OPEN) {
-              c.send(JSON.stringify({ type: 'gameComplete', lobbyId, stats: { currentStep: gs.currentStep, totalSteps, wrongGuesses: gs.wrongGuesses, hintsUsed: gs.hintsUsed, playerCount: playerOps.findByLobby.all(lobbyId).length } }));
-            }
-          });
-        } else {
-          const nh = JSON.stringify([...JSON.parse(gs.stepHistory), { step: ns, timestamp: new Date().toISOString() }]);
-          gameStateOps.updateStep.run(ns, nh, lobbyId);
-          broadcastState(lobbyId, ws);
-        }
       }
     } catch (err) { console.error('WS error:', err); }
   });
