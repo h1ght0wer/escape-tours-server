@@ -1,0 +1,21 @@
+version: '3.8'
+services:
+  escape-tours:
+    build: .
+    ports:
+      - "3001:3001"
+    volumes:
+      - escape-tours-data:/app/data
+    environment:
+      - PORT=3001
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/api/admin/lobbies"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  escape-tours-data:
+
